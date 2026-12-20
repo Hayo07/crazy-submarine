@@ -1205,7 +1205,7 @@
   }
 
   function damageBoss(dmg, fromSplash) {
-    if (!state.bossArena || !state.bossArena.boss || state.bossArena.boss.hp <= 0) return;
+    if (!state.bossArena || state.bossArena.phase !== 'boss' || state.bossArena.defeatStarted || !state.bossArena.boss || state.bossArena.boss.hp <= 0) return;
     const boss = state.bossArena.boss;
     const def = MJData.BOSSES_BY_ID[boss.id];
     const before=boss.hp;
@@ -1356,9 +1356,15 @@
   }
 
   function handleBossDefeat(presented) {
+    const current = state.bossArena;
+    if (!current || current.defeatSettled) return;
+    if (!presented) {
+      if (current.defeatStarted) return;
+      current.defeatStarted = true;
+    } else if (!current.defeatStarted || current.phase !== 'cinematic') return;
     if (!presented && global.MJStory && state.bossArena && state.bossArena.phase !== 'victory' && state.bossArena.phase !== 'cinematic') {
       const captured=state.bossArena;
-      captured.phase='cinematic'; captured.lasers=[];captured.shockwaves=[];captured.frostZones=[];state.enemyProjectiles=[];
+      captured.phase='cinematic'; state.torpedoes=[]; state.parryWindow=0; state.hitStop=0; captured.lasers=[];captured.shockwaves=[];captured.frostZones=[];state.enemyProjectiles=[];
       MJAudio.stopBossBgm();
       MJStory.victory(captured.bossId,function(){if(state.bossArena===captured)handleBossDefeat(true);});
       return;
@@ -1370,12 +1376,15 @@
     const bx = arena.boss ? arena.boss.x : arena.width * 0.65;
     const by = arena.boss ? arena.boss.y : arena.height * 0.5;
 
+    arena.defeatSettled = true;
     dropPart(def.layer===1?'turbine':def.layer===2?'ballast':'reactor',bx,by+40);
     MJAudio.stopBossBgm();
     arena.phase = 'victory';
     arena.boss = null;
     arena.lasers = [];
     arena.frostZones = [];
+    arena.shockwaves = [];
+    state.torpedoes = [];
     state.enemyProjectiles = [];
     // 清理残余召唤小弟
     state.enemies.forEach(function (e) { e.dead = true; });
@@ -1538,7 +1547,7 @@
     }
 
     // 定时刷梗弹幕
-    if (state.bossArena !== arena) return;
+    if (state.bossArena !== arena || state.paused || arena.phase !== 'boss' || p.emergencyAscent) return;
     arena.danmakuTimer -= dt;
     if (arena.danmakuTimer <= 0 && def.battleDanmaku) {
       arena.danmakuTimer = rand(4.5, 7.0);
@@ -1966,6 +1975,16 @@
     if(state.warpCharge>0){state.warpCharge-=dt;if(state.warpCharge<=0){completeWarp();return;}}
     if(global.MJStory && MJStory.update(dt)) return;
     const p = state.player;
+    // Combat callbacks may replace collections, enter dialogue, or leave the arena.
+    // End this update transaction immediately; the next frame owns the new state.
+    const frameArena = state.bossArena, frameMode = state.mode;
+    const framePhase = frameArena && frameArena.phase;
+    const frameEnemies = state.enemies, frameTorpedoes = state.torpedoes;
+    const frameProjectiles = state.enemyProjectiles, frameAscent = p.emergencyAscent;
+    const combatChanged = () => state.paused || state.mode !== frameMode ||
+      state.bossArena !== frameArena || (frameArena && frameArena.phase !== framePhase) ||
+      state.enemies !== frameEnemies || state.torpedoes !== frameTorpedoes ||
+      state.enemyProjectiles !== frameProjectiles || p.emergencyAscent !== frameAscent;
     const clawCfg = MJData.getUpgradeValue(save.upgrades, 'claw');
     const thrusterMult = MJData.getUpgradeValue(save.upgrades, 'thruster');
     const cargoCfg = MJData.getUpgradeValue(save.upgrades, 'cargo');
@@ -2211,6 +2230,8 @@
       }
     }
 
+    if (combatChanged()) return;
+
     // 4. 更新机械抓钩
     const claw = state.claw;
     if (claw.state === 'extending') {
@@ -2313,6 +2334,7 @@
         const b = state.bossArena.boss;
         if (Math.hypot(tp.x - b.x, tp.y - b.y) < b.radius + 14) {
           damageBoss(tp.dmg, false);
+          if (combatChanged()) return;
           hit = true;
         }
       }
@@ -2323,6 +2345,7 @@
           if (en.dead) continue;
           if (Math.hypot(tp.x - en.x, tp.y - en.y) < en.radius + 14) {
             damageEnemy(en, tp.dmg, false);
+            if (combatChanged()) return;
             hit = true;
             break;
           }
@@ -2355,6 +2378,7 @@
             const d = Math.hypot(tp.x - en.x, tp.y - en.y);
             if (d > en.radius + 14 && d <= tp.splash + en.radius) {
               damageEnemy(en, tp.splashDmg, true);
+              if (combatChanged()) return;
             }
           }
         }
@@ -2406,7 +2430,9 @@
         en.dash-=dt;en.x+=Math.cos(en.aim)*650*dt;en.y+=Math.sin(en.aim)*650*dt;
         if(Math.hypot(p.x-en.x,p.y-en.y)<en.radius+40 && state.parryWindow>0){
           en.dash=0;en.stun=1;en.x-=Math.cos(en.aim)*65;en.y-=Math.sin(en.aim)*65;
-          damageEnemy(en,45,false);parryFeedback(true);
+          damageEnemy(en,45,false);
+          if (combatChanged()) return;
+          parryFeedback(true);
         }
         if(en.dash<=0)en.recovery=.8;
       }else if(en.windup>0){
@@ -2459,13 +2485,14 @@
           emitDanmaku(pickRandom(MJData.EVENT_DANMAKU.jellyHit));
         }
         damagePlayer(def.damage, def.o2LeakMin, def.o2LeakMax, def.name, nx * 340, ny * 310);
+        if (combatChanged()) return;
       }
     }
 
     // 8. 更新 Boss AI、激光、冲击波、寒霜圈与敌方弹幕
     if (state.mode === 'boss_arena' && state.bossArena) {
       updateBossAI(dt);
-      if (!state.bossArena) return;
+      if (combatChanged()) return;
       const arena = state.bossArena;
 
       for (let i = arena.frostZones.length - 1; i >= 0; i--) {
@@ -2484,6 +2511,7 @@
             sw.hitPlayer = true;
             const ang = Math.atan2(p.y - sw.y, p.x - sw.x);
             damagePlayer(sw.dmg, sw.o2Min, sw.o2Max, '冲击波', Math.cos(ang) * 320, Math.sin(ang) * 300);
+            if (combatChanged()) return;
           }
         }
         if (sw.radius >= sw.maxRadius) arena.shockwaves.splice(i, 1);
@@ -2508,6 +2536,7 @@
             const perp = Math.abs(-dx * Math.sin(lz.angle) + dy * Math.cos(lz.angle));
             if (perp < 26) {
               damagePlayer(lz.dmg, lz.o2Min, lz.o2Max, '六宝石激光', 0, 0);
+              if (combatChanged()) return;
             }
           }
           if (lz.timer <= 0) arena.lasers.splice(i, 1);
@@ -2522,12 +2551,30 @@
         pr.target=pr.source || (state.bossArena && state.bossArena.boss) || findNearestEnemyTarget(2000);
         parryFeedback(true);
       }
-      if(pr.friendly){
-        let t=pr.target;if(!t || t.dead || t.hp<=0)t=pr.target=findNearestEnemyTarget(2500);
-        if(t){const d=Math.hypot(t.x-pr.x,t.y-pr.y);const a=Math.atan2(t.y-pr.y,t.x-pr.x);pr.vx=Math.cos(a)*820;pr.vy=Math.sin(a)*820;
-          if(d<820*dt+(t.radius||45)){if(t=== (state.bossArena && state.bossArena.boss))damageBoss(pr.dmg,false);else damageEnemy(t,pr.dmg,false);
-            spawnParticles(t.x,t.y,20,{colors:['#facc15','#67e8f9'],maxSpeed:240});MJAudio.playTorpedoHit(false);state.enemyProjectiles.splice(i,1);continue;}
-        }else{pr.vx*=0.98;pr.vy*=0.98;}
+      if (pr.friendly) {
+        let target = pr.target;
+        if (!target || target.dead || target.hp <= 0) target = pr.target = findNearestEnemyTarget(2500);
+        if (target) {
+          const d = Math.hypot(target.x - pr.x, target.y - pr.y);
+          const angle = Math.atan2(target.y - pr.y, target.x - pr.x);
+          pr.vx = Math.cos(angle) * 820;
+          pr.vy = Math.sin(angle) * 820;
+          if (d < 820 * dt + (target.radius || 45)) {
+            if (target === (state.bossArena && state.bossArena.boss)) {
+              damageBoss(pr.dmg, false);
+            } else {
+              damageEnemy(target, pr.dmg, false);
+            }
+            if (combatChanged()) return;
+            spawnParticles(target.x, target.y, 20, {colors: ['#facc15', '#67e8f9'], maxSpeed: 240});
+            MJAudio.playTorpedoHit(false);
+            state.enemyProjectiles.splice(i, 1);
+            continue;
+          }
+        } else {
+          pr.vx *= 0.98;
+          pr.vy *= 0.98;
+        }
       }
       pr.age=(pr.age||0)+dt;
       if(!pr.friendly && pr.kind==='arc'){const a=Math.atan2(pr.vy,pr.vx)+pr.curve*dt;pr.vx=Math.cos(a)*195;pr.vy=Math.sin(a)*195;}
@@ -2541,6 +2588,7 @@
       }
       if (!pr.friendly && !p.emergencyAscent && Math.hypot(p.x - pr.x, p.y - pr.y) < (pr.radius || 9) + 21) {
         damagePlayer(pr.dmg || 14, pr.o2Min || 6, pr.o2Max || 10, '弹幕命中', pr.vx * 0.55, pr.vy * 0.55);
+        if (combatChanged()) return;
         // Lethal damage may discard the entire arena projectile array.
         if (p.emergencyAscent) break;
         state.enemyProjectiles.splice(i, 1);
@@ -3624,6 +3672,8 @@
   let hudTick = 0;
 
   function loop(now) {
+    // Keep scheduling independent of update/render success. Errors remain visible.
+    global.requestAnimationFrame(loop);
     const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
     lastTs = now;
 
@@ -3640,7 +3690,6 @@
       if (state.mode === 'boss_arena') updateBossHud();
     }
 
-    global.requestAnimationFrame(loop);
   }
 
   global.requestAnimationFrame(loop);
