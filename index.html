@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="format-detection" content="telephone=no" />
+  <title>MJ宇宙海底打捞 v2.6 · 67鱼雷深潜与三大Boss战</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- 弹幕层 -->
+  <div id="danmakuLayer" class="danmaku-layer"></div>
+
+  <!-- 5星传说出货全屏横幅 -->
+  <div id="legendaryBanner" class="legendary-banner">
+    <div class="legendary-stars">★★★★★ 传说级 MJ 宇宙硬通货 ★★★★★</div>
+    <div id="legendaryTitle" class="legendary-title">滚木辣条</div>
+    <div id="legendarySub" class="legendary-sub">伊利牛奶要两箱，滚木辣条只要一包，含金量不用多说！</div>
+  </div>
+
+  <!-- 典藏藏品首杀掉落专属弹窗 -->
+  <div id="relicBanner" class="relic-banner">
+    <div class="relic-banner-badge">🏆 Boss 首杀典藏藏品 · 永久生效</div>
+    <div class="relic-banner-body">
+      <div id="relicBannerMedia" class="relic-banner-media"></div>
+      <div class="relic-banner-info">
+        <div id="relicBannerTitle" class="relic-banner-title">海水过滤器</div>
+        <div id="relicBannerQuote" class="relic-banner-quote">“我已经打捞到海水过滤器了！”</div>
+        <div id="relicBannerEffect" class="relic-banner-effect">永久耗氧速率 -15% + 每秒过滤回氧 +0.25/s</div>
+        <div class="relic-banner-actions">
+          <a id="relicBannerLink" class="relic-bilibili-btn" href="#" target="_blank" rel="noopener noreferrer" style="display:none;">📺 查看 B 站梗出处</a>
+          <button id="btnCloseRelicBanner" class="hud-btn gold" type="button">收下藏品！</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- HUD 层 -->
+  <div class="hud-layer">
+    <div class="hud-top">
+      <!-- 左侧状态面板 -->
+      <div class="hud-panel hud-left">
+        <div class="zone-row">
+          <span id="zoneBadge" class="zone-badge">浅海 67 码头</span>
+          <span id="depthReadout" class="depth-readout">0m / 安全 300m</span>
+        </div>
+
+        <div class="bars-grid">
+          <div class="bar-block hp-block">
+            <div class="bar-header">
+              <span>❤️ 耐久</span>
+              <span id="hpText">100/100</span>
+            </div>
+            <div class="bar-track">
+              <div id="hpFill" class="bar-fill hp"></div>
+            </div>
+          </div>
+
+          <div class="bar-block o2-block">
+            <div class="bar-header">
+              <span>🫧 氧气</span>
+              <span id="o2Text">100/100</span>
+            </div>
+            <div class="bar-track">
+              <div id="o2Fill" class="bar-fill o2"></div>
+            </div>
+          </div>
+
+          <div class="bar-block cargo-block">
+            <div class="bar-header">
+              <span>📦 货舱</span>
+              <span id="cargoText">0 / 6 格 · 估价 0 币</span>
+            </div>
+            <div class="bar-track">
+              <div id="cargoFill" class="bar-fill cargo" style="width: 0%"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="sub-metrics">
+          <span id="weightText">负重: 0.0t</span>
+          <span id="leakBadge" class="leak-badge"></span>
+          <span id="torpedoPill" class="torpedo-pill">F 67鱼雷 Lv.1</span>
+          <span id="sonarPill" class="sonar-pill">R 声呐就绪</span>
+        </div>
+
+        <div id="pressureWarn" class="pressure-warn">⚠️ 超水压危险！船体受损且耗氧暴增，请升级耐压船壳！</div>
+      </div>
+
+      <!-- 右侧金币与操作栏 -->
+      <div class="hud-right">
+        <div class="hud-panel wallet-row">
+          <span class="coin-chip">🪙 <span id="coinText">0</span> 67币</span>
+          <span id="gunmuChip" class="gunmu-chip" title="累计捞到“滚木”次数">🪵 踩雷 0</span>
+        </div>
+
+        <div class="btn-group">
+          <button id="btnShop" class="hud-btn gold" type="button">🛠️ <span class="btn-label-full">67商店 (E)</span><span class="btn-label-short">商店</span></button>
+          <button id="btnCodex" class="hud-btn primary" type="button">📖 <span class="btn-label-full">MJ图鉴 (C)</span><span class="btn-label-short">图鉴</span></button>
+          <button id="btnMoreMenu" class="hud-btn more-toggle-btn" type="button" aria-label="更多设置">⚙️</button>
+          <div id="moreMenuPanel" class="more-menu-panel">
+            <button id="btnDanmaku" class="hud-btn" type="button">💬 弹幕: 开</button>
+            <button id="btnMute" class="hud-btn" type="button">🔊 音效: 开</button>
+            <button id="btnTouchToggle" class="hud-btn" type="button">🕹️ 触控: 自动</button>
+            <button id="btnReset" class="hud-btn danger-outline" type="button">🗑️ 清档</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Boss 竞技场顶部专属血条/守关波次条 -->
+    <div id="bossHudBar" class="boss-hud-bar">
+      <div id="bossGuardRow" class="boss-guard-row">
+        <span id="bossGuardText" class="boss-guard-text">⚔️ 清完守关小怪召唤 Boss（剩余 3 只）</span>
+        <button id="btnBossRetreat" class="hud-btn danger-outline boss-exit-btn" type="button">🚪 紧急撤退</button>
+      </div>
+      <div id="bossFightRow" class="boss-fight-row" style="display:none;">
+        <div id="bossAvatarWrap" class="boss-avatar-wrap">
+          <img id="bossAvatarImg" class="boss-avatar-img" alt="Boss" />
+        </div>
+        <div class="boss-bar-main">
+          <div class="boss-bar-top">
+            <span id="bossNameTitle" class="boss-name-title">孙笑川 · 第 1 层 Boss</span>
+            <span id="bossPhaseTag" class="boss-phase-tag" style="display:none;">🔥 二阶段狂暴</span>
+            <span id="bossHpText" class="boss-hp-text">260 / 260</span>
+          </div>
+          <div class="boss-hp-track">
+            <div id="bossHpFill" class="boss-hp-fill" style="width:100%"></div>
+          </div>
+        </div>
+        <button id="btnBossRetreat2" class="hud-btn danger-outline boss-exit-btn" type="button">🚪 撤退</button>
+      </div>
+      <div id="bossVictoryRow" class="boss-victory-row" style="display:none;">
+        <span id="bossVictoryText" class="boss-victory-text">🏆 Boss 已击败！快拾取战利品与补氧泡泡！</span>
+        <button id="btnBossExitVictory" class="hud-btn gold boss-exit-btn" type="button">🌀 返回主海域</button>
+      </div>
+    </div>
+
+    <!-- 海面 67 补给船停靠快捷条 -->
+    <div id="dockBar" class="dock-bar">
+      <span class="dock-status">⚓ 已停靠 67 补给船 · 氧气/船体已满</span>
+      <div class="dock-actions">
+        <button id="btnDockShop" class="hud-btn gold dock-big-btn" type="button">🛠️ 商店升级</button>
+        <button id="btnDockCodex" class="hud-btn primary dock-big-btn" type="button">📖 图鉴/藏品</button>
+      </div>
+    </div>
+
+    <!-- Boss 传送门靠近交互提示条 -->
+    <div id="portalPromptBar" class="portal-prompt-bar">
+      <span id="portalPromptText" class="portal-prompt-text">🌀 发现【孙笑川 · 抽象带带空间】传送门</span>
+      <button id="btnEnterPortal" class="hud-btn purple-btn" type="button">🌀 进入 Boss 空间 (E)</button>
+    </div>
+
+    <!-- 声呐迷你地图 -->
+    <div id="minimapBox" class="minimap-box" aria-label="声呐海图">
+      <div class="minimap-header">
+        <span id="minimapTitle">📡 声呐海图</span>
+        <span id="minimapChunkText" class="minimap-chunk">C3,0</span>
+      </div>
+      <canvas id="minimapCanvas" width="168" height="100"></canvas>
+    </div>
+
+    <!-- 移动端虚拟摇杆与触控技能层 -->
+    <div id="touchControls" class="touch-controls" aria-label="触控操作区">
+      <!-- 左侧虚拟摇杆热区 -->
+      <div id="joystickZone" class="joystick-zone">
+        <div id="joystickBase" class="joystick-base">
+          <div class="joystick-ring"></div>
+          <div id="joystickKnob" class="joystick-knob"></div>
+        </div>
+      </div>
+
+      <!-- 右侧四键技能按键组（抓钩、红色67鱼雷、冲刺、声呐） -->
+      <div id="touchActions" class="touch-actions">
+        <button id="btnTouchParry" class="touch-btn parry-btn" type="button" aria-label="拼刀弹反"><span class="touch-btn-icon">⚔️</span><span class="touch-btn-label">拼刀</span></button>
+        <button id="btnTouchWarp" class="touch-btn warp-btn" type="button" aria-label="一键回城" disabled><span class="touch-btn-icon">⚓</span><span class="touch-btn-label">一键回城</span></button>
+        <button id="btnTouchBoost" class="touch-btn boost-btn" type="button" aria-label="推进冲刺">
+          <span class="touch-btn-icon">⚡</span>
+          <span class="touch-btn-label">冲刺</span>
+        </button>
+
+        <button id="btnTouchSonar" class="touch-btn sonar-btn" type="button" aria-label="声呐扫描">
+          <div id="sonarCdMask" class="cd-mask" style="height:0%"></div>
+          <span class="touch-btn-icon">📡</span>
+          <span class="touch-btn-label">声呐</span>
+          <span id="sonarCdText" class="cd-text"></span>
+        </button>
+
+        <button id="btnTouchClaw" class="touch-btn claw-btn" type="button" aria-label="发射抓钩">
+          <span class="touch-btn-icon">🪝</span>
+          <span class="touch-btn-label">抓钩</span>
+        </button>
+
+        <button id="btnTouchTorpedo" class="touch-btn torpedo-btn" type="button" aria-label="发射67鱼雷">
+          <div id="torpedoCdMask" class="cd-mask" style="height:0%"></div>
+          <span class="touch-btn-icon">🚀</span>
+          <span class="touch-btn-label">67鱼雷</span>
+          <span id="torpedoCdText" class="cd-text"></span>
+        </button>
+      </div>
+    </div>
+
+    <!-- 底部按键提示 -->
+    <div class="controls-hint">
+      <kbd>WASD</kbd> 移动 ·
+      <kbd>Space</kbd>/<kbd>左键</kbd> 抓钩 ·
+      <kbd>F</kbd>/<kbd>右键</kbd> 67鱼雷 ·
+      <kbd>Shift</kbd> 冲刺 ·
+      <kbd>Q</kbd> 拼刀弹反 · <kbd>R</kbd> 声呐 · <kbd>B</kbd> 一键回城 ·
+      <kbd>E</kbd> 商店/进门 ·
+      <kbd>C</kbd> 图鉴与藏品
+    </div>
+  </div>
+
+  <!-- 提示消息栈 -->
+  <div id="toastLayer" class="toast-layer"></div>
+
+  <!-- 欢迎开始界面 -->
+  <div id="startOverlay" class="start-overlay">
+    <div class="start-card">
+      <span class="start-tag">MJ 宇宙 · 海底自由打捞 v2.6 大型升级</span>
+      <h1>小浣熊下海找浮木</h1>
+      <p class="start-sub">我浮木丢了，两只，都会翻垃圾桶。开着 <strong>67 潜艇</strong> 下海找，扎啤灭霸说我爸现在叫灭建国。</p>
+      <div class="start-highlights">
+        <div class="hl-box">
+          <strong>🚀 67 鱼雷 &amp; 漏氧联动</strong>
+          按 <b>F / 右键</b> 发射 67 鱼雷迎击巡逻怪！挨打扣船体耐久并瞬喷氧气，低血量会加速漏氧，快升级装甲与鱼雷！
+        </div>
+        <div class="hl-box">
+          <strong>🌀 三层 Boss &amp; 典藏藏品</strong>
+          找到各层紫色传送门挑战 <b>孙笑川 / 冬雪莲 / 无限手套扎啤灭霸</b>，首杀必掉 <b>海水过滤器 / 罕舰 / 无限手套</b> 永久神装！
+        </div>
+        <div class="hl-box">
+          <strong>📡 区块大地图 &amp; 氧气策略</strong>
+          Q 拼刀弹反 / R 声呐 / B 一键回城（制作解锁）。第 1 层初始氧气严格卡死往返，善用海底换气泡泡泉、声呐小地图排雷滚木，稳步发育冲向幽渊海沟！
+        </div>
+      </div>
+      <button id="btnStartGame" class="start-btn" type="button">🚀 立即下潜！</button>
+    </div>
+  </div>
+
+  <!-- 升级商店弹窗 -->
+  <div id="shopModal" class="modal-backdrop">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 class="modal-title">⚓ 67 补给船 · 潜艇武器与装备商店</h2>
+        <button class="modal-close" data-close="shopModal" type="button">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="shop-banner">
+          <span id="shopDockHint">当前余额：<strong id="shopCoins" style="color:#facc15;font-size:16px;">0</strong> 67币</span>
+          <span>提示：升级氧气/耐压深入寒流带与海沟，强化 67 鱼雷与船体装甲挑战三大 Boss！</span>
+        </div>
+        <div id="shopGrid" class="shop-grid"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 打捞图鉴 & 典藏藏品 & 敌怪Boss弹窗 -->
+  <div id="codexModal" class="modal-backdrop">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 class="modal-title">📖 MJ 宇宙图鉴与典藏藏品柜</h2>
+        <button class="modal-close" data-close="codexModal" type="button">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="codex-tabs" id="codexTabs">
+          <button class="codex-tab-btn active" data-tab="items" type="button">📦 物资图鉴</button>
+          <button class="codex-tab-btn" data-tab="relics" type="button">🏆 典藏藏品</button>
+          <button class="codex-tab-btn" data-tab="enemies" type="button">👾 敌怪 &amp; Boss 图鉴</button>
+        </div>
+
+        <div id="codexItemsSection">
+          <div class="codex-summary">
+            <div>
+              已解锁：<strong id="codexProgress" style="color:#38bdf8;">0 / 14</strong> ·
+              滚木踩坑总计：<strong id="codexGunmuTotal" style="color:#f87171;">0 次</strong> ·
+              历史最大深度：<strong id="codexMaxDepth" style="color:#facc15;">0m</strong>
+            </div>
+            <div class="codex-filters" id="codexFilters">
+              <button class="filter-btn active" data-filter="all" type="button">全部</button>
+              <button class="filter-btn" data-filter="0" type="button">0★ 滚木</button>
+              <button class="filter-btn" data-filter="low" type="button">1~3★ 物资</button>
+              <button class="filter-btn" data-filter="high" type="button">4~5★ 秘宝/传说</button>
+            </div>
+          </div>
+          <div id="codexGrid" class="codex-grid"></div>
+        </div>
+
+        <div id="codexRelicsSection" style="display:none;">
+          <div id="relicBonusBanner" class="relic-bonus-banner"></div>
+          <div id="relicsGrid" class="relics-grid"></div>
+        </div>
+
+        <div id="codexEnemiesSection" style="display:none;">
+          <div class="codex-section-title">👑 三大分层恶搞 Boss（附 B 站梗出处）</div>
+          <div id="bossCodexGrid" class="boss-codex-grid"></div>
+          <div class="codex-section-title" style="margin-top:16px;">🐟 海洋巡逻与守关小怪</div>
+          <div id="enemyCodexGrid" class="codex-grid"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 清档确认弹窗 -->
+  <div id="resetModal" class="modal-backdrop">
+    <div class="modal-card compact">
+      <div class="modal-header">
+        <h2 class="modal-title">🗑️ 重置全部存档？</h2>
+        <button class="modal-close" data-close="resetModal" type="button">✕</button>
+      </div>
+      <div class="modal-body">
+        <p style="margin:0 0 18px;color:#cbd5e1;line-height:1.6;">
+          确定要清空所有 67 币、潜艇武器升级、典藏藏品、Boss 击杀记录与 MJ 宇宙图鉴，重新开始冒险吗？
+        </p>
+        <div style="display:flex;justify-content:flex-end;gap:10px;">
+          <button class="hud-btn" data-close="resetModal" type="button">再想想</button>
+          <button id="btnConfirmReset" class="hud-btn danger-outline" type="button">确认清档重开</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 传统 script 顺序加载，零构建，双击 file:// 无 CORS 报错 -->
+  <script src="assets-config.js"></script>
+  <script src="data.js"></script>
+  <script src="audio.js"></script>
+  <script src="render.js"></script>
+  <script src="game.js"></script>
+  <script src="story.js"></script>
+</body>
+</html>
